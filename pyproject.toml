@@ -38,6 +38,14 @@ dev = [
     "textual-dev>=1.7.0",
 ]
 
+[tool.uv]
+# Minimum safe versions for transitive dependencies with known CVEs
+constraint-dependencies = [
+    "aiohttp>=3.13.4",
+    "cryptography>=46.0.7",
+    "pygments>=2.20.0",
+]
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100
