@@ -5,6 +5,7 @@ description = "Terminal time tracker with JSON, SQLite, and PostgreSQL backends 
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "holidays>=0.46",
     "pydantic>=2.11.5",
     "textual>=3.2.0",
 ]
@@ -36,6 +37,14 @@ dev = [
     "PyGithub>=2.0",
     "ruff>=0.11",
     "textual-dev>=1.7.0",
+]
+
+[tool.uv]
+# Minimum safe versions for transitive dependencies with known CVEs
+constraint-dependencies = [
+    "aiohttp>=3.13.4",
+    "cryptography>=46.0.7",
+    "pygments>=2.20.0",
 ]
 
 [tool.ruff]

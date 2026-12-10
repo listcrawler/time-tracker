@@ -12,6 +12,7 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.suggester import Suggester, SuggestFromList
 from textual.widgets import Button, Input, Label, ListItem, ListView
+from rich.markup import escape
 
 from ..integrations.base import TicketProvider, TicketRef, ticket_url_from_ref
 from ..models import Entry as DBEntry
@@ -696,7 +697,7 @@ class EntryModal(ModalScreen[DBEntry | None]):
                 start = _parse_dt(start_date, start_time, tz)
                 end = _parse_dt(end_date, end_time, tz) if end_date and end_time else None
             except ValueError as exc:
-                error.update(f"[red]Invalid date/time: {exc}[/red]")
+                error.update(f"[red]Invalid date/time: {escape(str(exc))}[/red]")
                 return
             self.dismiss(
                 DBEntry(

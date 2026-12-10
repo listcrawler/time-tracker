@@ -594,7 +594,7 @@ class BulkEditModal(ModalScreen[dict[str, str | None] | None]):
         n = len(self._entries)
         with Vertical(id="bulk-dialog"):
             yield Label(
-                f"Bulk Edit  ({n} {'entry' if n == 1 else 'entries'})",
+                f"⚠ BULK EDIT  —  {n} {'entry' if n == 1 else 'entries'} will be modified",
                 id="bulk-title",
             )
             yield Label(
@@ -798,8 +798,8 @@ class SearchModal(ModalScreen[tuple[str, DBEntry | list[DBEntry]] | None]):
         Binding("c", "act_continue", "Continue", show=False),
         Binding("C", "act_continue_edit", "Continue+Edit", show=False),
         Binding("d", "act_delete", "Delete", show=False),
-        Binding("o", "act_open", "Open ticket", show=False),
         Binding("E", "act_bulk_edit", "Bulk edit", show=False),
+        Binding("o", "act_open", "Open ticket", show=False),
     ]
 
     # Each display row maps to (group_idx, entry_idx_within_group | None).

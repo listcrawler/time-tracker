@@ -12,13 +12,17 @@ from textual.widgets import Button, Label, Static
 from .config import CONFIG_PATH, Config, GitHubAccount
 
 
+def _esc(s: str) -> str:
+    return s.replace("\\", "\\\\").replace("[", "\\[")
+
+
 def _redact_token(token: str | None) -> str:
     """Show the first 8 characters of a token followed by '…', or a placeholder."""
     if token is None:
         return "[dim](from gh CLI)[/dim]"
     if len(token) <= 8:
         return "[dim](set)[/dim]"
-    return f"{token[:8]}[dim]…[/dim]"
+    return f"{_esc(token[:8])}[dim]…[/dim]"
 
 
 def _redact_postgres_url(url: str) -> str:
@@ -71,14 +75,14 @@ def _build_content(config: Config) -> str:
     # ── Config file ──────────────────────────────────────────────────────────
     lines.append("[bold]Config[/bold]")
     lines.append(sep)
-    lines.append(_row("File", str(CONFIG_PATH)))
+    lines.append(_row("File", _esc(str(CONFIG_PATH))))
     lines.append("")
 
     # ── Backend ──────────────────────────────────────────────────────────────
     lines.append("[bold]Backend[/bold]")
     lines.append(sep)
-    lines.append(_row("Type", f"[bold]{config.backend}[/bold]"))
-    lines.append(_row("Location", _backend_detail(config)))
+    lines.append(_row("Type", f"[bold]{_esc(config.backend)}[/bold]"))
+    lines.append(_row("Location", _esc(_backend_detail(config))))
     lines.append("")
 
     # ── GitHub accounts ───────────────────────────────────────────────────────
@@ -94,9 +98,9 @@ def _build_content(config: Config) -> str:
         lines.append("[dim]No accounts configured[/dim]")
     else:
         for acct in accounts:
-            lines.append(_row("Host", f"[bold]{acct.host}[/bold]"))
-            lines.append(_row("Owner", acct.owner or "[dim](none)[/dim]"))
-            lines.append(_row("Repo", acct.repo or "[dim](none)[/dim]"))
+            lines.append(_row("Host", f"[bold]{_esc(acct.host)}[/bold]"))
+            lines.append(_row("Owner", _esc(acct.owner) if acct.owner else "[dim](none)[/dim]"))
+            lines.append(_row("Repo", _esc(acct.repo) if acct.repo else "[dim](none)[/dim]"))
             lines.append(_row("Token", _redact_token(acct.token)))
             lines.append("")
 
