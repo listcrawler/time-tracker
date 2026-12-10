@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS current_entry (
     ticket_url  TEXT,
     tags        TEXT NOT NULL DEFAULT '[]'
 );
+
+CREATE INDEX IF NOT EXISTS idx_entries_start_desc ON entries(start DESC);
 """
 
 # Migrate databases created before customer/project/ticket were added.
@@ -46,6 +48,7 @@ _MIGRATIONS = [
     "ALTER TABLE current_entry ADD COLUMN ticket TEXT",
     "ALTER TABLE entries      ADD COLUMN ticket_url TEXT",
     "ALTER TABLE current_entry ADD COLUMN ticket_url TEXT",
+    "CREATE INDEX IF NOT EXISTS idx_entries_start_desc ON entries(start DESC)",
 ]
 
 

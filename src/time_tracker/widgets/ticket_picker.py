@@ -7,6 +7,8 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.timer import Timer
 from textual.widgets import Button, Input, Label, ListItem, ListView
+from rich.markup import escape
+from rich.text import Text
 
 from ..integrations.base import TicketProvider, TicketRef
 
@@ -126,7 +128,7 @@ class TicketPickerModal(ModalScreen[TicketRef | None]):
         except Exception as exc:
             self.app.call_from_thread(
                 self.query_one("#picker-status", Label).update,
-                f"[red]Error: {exc}[/red]",
+                f"[red]Error: {escape(str(exc))}[/red]",
             )
 
     def _apply_results(self, results: list[TicketRef]) -> None:
@@ -138,8 +140,13 @@ class TicketPickerModal(ModalScreen[TicketRef | None]):
             return
         items = []
         for ref in results:
-            state = "[green]open[/green]" if ref.state == "open" else "[dim]closed[/dim]"
-            items.append(ListItem(Label(f"[bold]{ref.id}[/bold]  {ref.title}  {state}")))
+            row = Text()
+            row.append(ref.id, style="bold")
+            row.append("  ")
+            row.append(ref.title)
+            row.append("  ")
+            row.append("open" if ref.state == "open" else "closed", style="green" if ref.state == "open" else "dim")
+            items.append(ListItem(Label(row)))
         lv.mount(*items)
         lv.call_after_refresh(lambda: setattr(lv, "index", 0))
         n = len(results)

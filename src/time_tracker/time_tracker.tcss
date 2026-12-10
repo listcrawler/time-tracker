@@ -220,6 +220,7 @@ BulkEditModal #bulk-title {
     text-style: bold;
     margin-bottom: 0;
     width: 1fr;
+    color: $warning;
 }
 
 BulkEditModal #bulk-hint {
@@ -883,4 +884,71 @@ DatePickerModal > Vertical {
 
 #cal-footer Button {
     margin: 0 1;
+}
+
+/* ── Report modal ────────────────────────────────────────────────────── */
+
+ReportModal {
+    align: center middle;
+}
+
+ReportModal #report-dialog {
+    background: $surface;
+    border: tall $primary;
+    width: 110;
+    height: auto;
+    max-height: 85%;
+    padding: 1 2;
+}
+
+ReportModal #report-title {
+    text-align: center;
+    text-style: bold;
+    margin-bottom: 1;
+    width: 1fr;
+}
+
+ReportModal #report-inputs {
+    height: auto;
+    width: 1fr;
+}
+
+ReportModal #report-inputs Label {
+    width: auto;
+    margin: 0 1 0 0;
+    content-align: center middle;
+}
+
+ReportModal #report-inputs Input {
+    width: 1fr;
+    margin-right: 2;
+}
+
+ReportModal #report-columns {
+    height: auto;
+    max-height: 35;
+    margin-top: 1;
+}
+
+ReportModal #report-output {
+    width: 1fr;
+    height: auto;
+    max-height: 100%;
+}
+
+ReportModal #report-details {
+    width: 48;
+    height: auto;
+    max-height: 100%;
+    margin-left: 1;
+    border-left: tall $primary-background;
+    padding-left: 1;
+}
+
+ReportModal #report-content {
+    height: auto;
+}
+
+ReportModal #report-details-content {
+    height: auto;
 }

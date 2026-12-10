@@ -33,6 +33,10 @@ from .widgets.entry_list import (
     group_entries,
 )
 
+
+def _esc(s: str) -> str:
+    return s.replace("\\", "\\\\").replace("[", "\\[")
+
 type _RowT = (
     DayHeader
     | WeekHeader
@@ -281,9 +285,10 @@ class RowsMixin:
             self._rows.append(LoadMoreRow())
 
         hidden = self._hidden_cols()  # type: ignore[attr-defined]
+        viewport_width = self.size.width  # type: ignore[attr-defined]
         try:
             col_hdr = self.query_one("#col-header", Static)  # type: ignore[attr-defined]
-            col_hdr.update(col_header(hidden))
+            col_hdr.update(col_header(hidden, viewport_width))
             if self._timeline_mode:
                 col_hdr.add_class("timeline-active")
             else:
@@ -319,6 +324,7 @@ class RowsMixin:
                             for e in row.entries
                         ),
                         hidden_cols=hidden,
+                        viewport_width=viewport_width,
                         is_selected=bool(group_starts) and group_starts.issubset(self._selected_starts),
                     )
                 )
@@ -350,6 +356,7 @@ class RowsMixin:
                         show_date=row.show_date,
                         show_cross_date_end=self._timeline_mode,
                         hidden_cols=hidden,
+                        viewport_width=viewport_width,
                         is_selected=row.entry.start in self._selected_starts if row.entry.start else False,
                     )
                 )
@@ -441,7 +448,9 @@ class RowsMixin:
                     active = [f.capitalize() for f in GROUPABLE_FIELDS if f in self._group_fields]
                     parts.append(f"Grouping: {', '.join(active) if active else 'none'}")
             if not self._timeline_mode:
-                filter_parts = [f"{k}={v}" for k, v in self._filter.items() if v]  # type: ignore[attr-defined]
+                filter_parts = [
+                    f"{_esc(k)}={_esc(v)}" for k, v in self._filter.items() if v
+                ]  # type: ignore[attr-defined]
                 if filter_parts:
                     parts.append(", ".join(filter_parts))
             mode.update("  ·  ".join(parts))
@@ -496,17 +505,20 @@ class RowsMixin:
             if e.start and e.end:
                 secs = int((e.end - e.start).total_seconds())
                 dur_str = f"  ({fmt_duration(secs)})"
+            elif e.start and e is self.db.current:  # type: ignore[attr-defined]
+                secs = int((datetime.now(UTC) - e.start).total_seconds())
+                dur_str = f"  ({fmt_duration(secs)})"
             line1 = f"{start_str} → {end_str}{dur_str}"
             parts = []
             if e.customer:
-                parts.append(e.customer)
+                parts.append(_esc(e.customer))
             if e.project:
-                parts.append(f"/{e.project}")
+                parts.append(f"/{_esc(e.project)}")
             line2 = "  ".join(parts)
-            line3 = f"Description: {e.description or ''}"
-            line4 = f"Ticket: {e.ticket or ''}"
-            line5 = f"URL: {e.ticket_url or ''}"
-            line6 = "  ".join(f"#{t.name}" for t in e.tags) if e.tags else ""
+            line3 = f"Description: {_esc(e.description or '')}"
+            line4 = f"Ticket: {_esc(e.ticket or '')}"
+            line5 = f"URL: {_esc(e.ticket_url or '')}"
+            line6 = "  ".join(f"#{_esc(t.name)}" for t in e.tags) if e.tags else ""
             panel.update("\n".join([line1, line2, line3, line4, line5, line6]))
         elif isinstance(row, GroupHeader):
             k = row.key
@@ -520,25 +532,25 @@ class RowsMixin:
             if "customer" not in gf:
                 parts.append("(mixed)")
             elif k[0]:
-                parts.append(k[0])
+                parts.append(_esc(k[0]))
             if "project" not in gf:
                 parts.append("/(mixed)")
             elif k[1]:
-                parts.append(f"/{k[1]}")
+                parts.append(f"/{_esc(k[1])}")
             line2 = "  ".join(parts)
             if "description" not in gf:
                 line3 = "Description: (mixed)"
             else:
-                line3 = f"Description: {k[2] or ''}"
+                line3 = f"Description: {_esc(k[2] or '')}"
             if "ticket" not in gf:
                 line4 = "Ticket: (mixed)"
             else:
-                line4 = f"Ticket: {k[3] or ''}"
+                line4 = f"Ticket: {_esc(k[3] or '')}"
             line5 = ""
             if "tags" not in gf:
                 line6 = "(mixed)"
             elif k[4]:
-                line6 = "  ".join(f"#{t}" for t in sorted(k[4]))
+                line6 = "  ".join(f"#{_esc(t)}" for t in sorted(k[4]))
             else:
                 line6 = ""
             panel.update("\n".join([line1, line2, line3, line4, line5, line6]))

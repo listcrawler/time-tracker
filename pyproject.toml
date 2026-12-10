@@ -5,6 +5,7 @@ description = "Terminal time tracker with JSON, SQLite, and PostgreSQL backends 
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "holidays>=0.46",
     "pydantic>=2.11.5",
     "textual>=3.2.0",
 ]
