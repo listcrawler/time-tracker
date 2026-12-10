@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
+from textual import events
 from textual.widgets import Footer, Header, ListView, Static
 
 from .about_modal import AboutModal
@@ -17,6 +18,7 @@ from .config import Config, detect_system_dark
 from .help_modal import MAIN_HELP_LEFT, MAIN_HELP_RIGHT, HelpModal
 from .integrations.base import TicketProvider, ticket_url_from_ref
 from .modals import BulkEditModal, ConfirmModal, CopyToBackendModal, GroupingModal, SearchModal
+from .report_modal import ReportModal
 from .models import Entry as DBEntry
 from .models import Tag as DBTag
 from .pending import PendingChanges
@@ -24,6 +26,7 @@ from .widgets.common import GroupKey, rank_options
 from .widgets.entry_list import (
     DEFAULT_GROUP_FIELDS,
     EntryRow,
+    EntryItem,
     GroupHeader,
     WeekHeader,
     MonthHeader,
@@ -50,7 +53,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
         Binding("home", "cursor_first", "Top", show=False),
         Binding("end", "cursor_last", "Bottom", show=False),
         Binding("a", "align_entry", "Align", show=False),
-        Binding("J", "join_with_prev", "Join", show=False),
+        Binding("j", "join_with_prev", "Join", show=False),
         Binding("t", "toggle_timeline", "Timeline", show=False),
         Binding("/", "search", "Search", show=False),
         Binding("f", "filter_entries", "Filter", show=False),
@@ -65,6 +68,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
         Binding("E", "bulk_edit", "Bulk edit", show=False),
         Binding("T", "toggle_theme", "Theme", show=False),
         Binding("X", "copy_to_backend", "Copy to backend", show=False),
+        Binding("r", "report", "Report", show=False),
         Binding("?", "help", "Help"),
         Binding("A", "about", "About", show=False),
         Binding("q", "quit", "Quit"),
@@ -110,13 +114,16 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
         self._refresh_list()
         self.set_interval(60, self._tick)
 
+    def on_resize(self, event: events.Resize) -> None:
+        self._refresh_list()
+
     def _tick(self) -> None:
         """Called every minute to refresh the running entry's display and totals."""
         if self.db.current is None:
             return
         lv = self.query_one(ListView)
         for item in lv._nodes:
-            if isinstance(item, EntryRow) and item.entry is self.db.current:
+            if isinstance(item, EntryItem) and item.entry is self.db.current:
                 item.refresh_display()
                 break
         since = None if self._load_all else datetime.now(UTC) - timedelta(days=183)
@@ -480,7 +487,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
             ticket_url=entry.ticket_url,
             tags=entry.tags,
         )
-        self._refresh_list()
+        self._refresh_list(focus_entry_start=self.db.current.start)
         self.notify("Continuing…")
 
     def action_continue_entry(self) -> None:
@@ -513,7 +520,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
                 ticket=ticket,
                 tags=common_tags,
             )
-            self._refresh_list()
+            self._refresh_list(focus_entry_start=self.db.current.start)
             self.notify("Continuing group…")
             return
 
@@ -772,6 +779,9 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
     def action_about(self) -> None:
         if self._config is not None:
             self.push_screen(AboutModal(self._config))
+
+    def action_report(self) -> None:
+        self.push_screen(ReportModal(self.db))
 
     async def action_quit(self) -> None:
         if self._changes or self._saved_current_for_join is not None or self._saved_current is not None:

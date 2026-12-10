@@ -49,6 +49,7 @@ ALTER TABLE entries       ADD COLUMN IF NOT EXISTS ticket TEXT;
 ALTER TABLE current_entry ADD COLUMN IF NOT EXISTS ticket TEXT;
 ALTER TABLE entries       ADD COLUMN IF NOT EXISTS ticket_url TEXT;
 ALTER TABLE current_entry ADD COLUMN IF NOT EXISTS ticket_url TEXT;
+CREATE INDEX IF NOT EXISTS idx_entries_start_desc ON entries(start DESC);
 """
 
 _UPSERT_CURRENT = """
