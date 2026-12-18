@@ -36,11 +36,11 @@ ListView.timeline-active {
 }
 
 #bottom-panel {
-    height: 5;
+    height: 7;
 }
 
 #entry-status {
-    height: 5;
+    height: 7;
     padding: 0 1;
     color: $text-muted;
     width: 1fr;
@@ -48,7 +48,7 @@ ListView.timeline-active {
 
 #time-totals {
     width: 18;
-    height: 5;
+    height: 7;
     padding: 1 1;
     border-left: solid $primary-darken-2;
     color: $text-muted;
@@ -495,6 +495,31 @@ EntryModal Input.mixed-field {
     color: $text-muted;
 }
 
+EntryModal TextArea {
+    margin-top: 0;
+    height: 8;
+    min-height: 6;
+}
+
+EntryModal TextArea.mixed-field {
+    border: tall $warning-darken-2;
+}
+
+EntryModal Label.notes-hint {
+    margin-top: 0;
+    color: $text-muted;
+}
+
+EntryModal #notes-edit-external {
+    margin-top: 1;
+    width: auto;
+}
+
+EntryModal Label.notes-warning {
+    margin-top: 1;
+    color: $warning-lighten-1;
+}
+
 EntryModal #error-msg {
     margin-top: 1;
     height: 1;
@@ -896,8 +921,8 @@ ReportModal #report-dialog {
     background: $surface;
     border: tall $primary;
     width: 110;
-    height: auto;
-    max-height: 85%;
+    height: 90%;
+    max-height: 90%;
     padding: 1 2;
 }
 
@@ -925,21 +950,19 @@ ReportModal #report-inputs Input {
 }
 
 ReportModal #report-columns {
-    height: auto;
-    max-height: 35;
+    height: 1fr;
+    min-height: 10;
     margin-top: 1;
 }
 
 ReportModal #report-output {
     width: 1fr;
-    height: auto;
-    max-height: 100%;
+    height: 1fr;
 }
 
 ReportModal #report-details {
     width: 48;
-    height: auto;
-    max-height: 100%;
+    height: 1fr;
     margin-left: 1;
     border-left: tall $primary-background;
     padding-left: 1;
@@ -951,4 +974,31 @@ ReportModal #report-content {
 
 ReportModal #report-details-content {
     height: auto;
+}
+
+ReportModal #report-actions {
+    height: 3;
+    margin-top: 1;
+    align: left middle;
+}
+
+ReportModal #report-actions Label {
+    width: auto;
+    margin: 0 1 0 0;
+    content-align: center middle;
+}
+
+ReportModal #report-actions Input {
+    width: 1fr;
+    margin-right: 1;
+}
+
+ReportModal #report-actions Button {
+    margin: 0 1;
+}
+
+ReportModal #report-export-status {
+    height: 2;
+    margin-top: 1;
+    color: $text-muted;
 }

@@ -516,10 +516,11 @@ class RowsMixin:
                 parts.append(f"/{_esc(e.project)}")
             line2 = "  ".join(parts)
             line3 = f"Description: {_esc(e.description or '')}"
-            line4 = f"Ticket: {_esc(e.ticket or '')}"
-            line5 = f"URL: {_esc(e.ticket_url or '')}"
-            line6 = "  ".join(f"#{_esc(t.name)}" for t in e.tags) if e.tags else ""
-            panel.update("\n".join([line1, line2, line3, line4, line5, line6]))
+            line4 = f"Notes: {_esc(e.notes or '')}"
+            line5 = f"Ticket: {_esc(e.ticket or '')}"
+            line6 = f"URL: {_esc(e.ticket_url or '')}"
+            line7 = "  ".join(f"#{_esc(t.name)}" for t in e.tags) if e.tags else ""
+            panel.update("\n".join([line1, line2, line3, line4, line5, line6, line7]))
         elif isinstance(row, GroupHeader):
             k = row.key
             gf = row.group_fields
@@ -542,18 +543,24 @@ class RowsMixin:
                 line3 = "Description: (mixed)"
             else:
                 line3 = f"Description: {_esc(k[2] or '')}"
+            notes_set = {e.notes or "" for e in row.entries}
+            line4 = (
+                f"Notes: {_esc(next(iter(notes_set)))}"
+                if len(notes_set) == 1
+                else "Notes: (mixed)"
+            )
             if "ticket" not in gf:
-                line4 = "Ticket: (mixed)"
+                line5 = "Ticket: (mixed)"
             else:
-                line4 = f"Ticket: {_esc(k[3] or '')}"
-            line5 = ""
+                line5 = f"Ticket: {_esc(k[3] or '')}"
+            line6 = ""
             if "tags" not in gf:
-                line6 = "(mixed)"
+                line7 = "(mixed)"
             elif k[4]:
-                line6 = "  ".join(f"#{_esc(t)}" for t in sorted(k[4]))
+                line7 = "  ".join(f"#{_esc(t)}" for t in sorted(k[4]))
             else:
-                line6 = ""
-            panel.update("\n".join([line1, line2, line3, line4, line5, line6]))
+                line7 = ""
+            panel.update("\n".join([line1, line2, line3, line4, line5, line6, line7]))
         elif isinstance(row, WeekHeader):
             ws = row.week_start
             we = ws + timedelta(days=6)

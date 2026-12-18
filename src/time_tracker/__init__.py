@@ -70,7 +70,7 @@ def _set_postgres_password() -> None:
     raise SystemExit(0)
 
 
-def _print_postgres_connection_error(url: str, exc: Exception) -> None:
+def _print_postgres_connection_error(url: str, exc: Exception, config_path: Path) -> None:
     parsed = urlparse(url)
     host = parsed.hostname or "<unknown>"
     message = str(exc).strip()
@@ -85,16 +85,16 @@ def _print_postgres_connection_error(url: str, exc: Exception) -> None:
             file=sys.stderr,
         )
         print(
-            f"Update 'postgres_url' in {CONFIG_PATH} or override it with --postgres-url.",
+            f"Update 'postgres_url' in {config_path} or override it with --postgres-url.",
             file=sys.stderr,
         )
     print(message, file=sys.stderr)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     crash_log = _setup_crash_logger()
     try:
-        _main()
+        _main(argv)
     except SystemExit:
         raise
     except Exception:
@@ -102,12 +102,34 @@ def main() -> None:
         raise
 
 
-def _main() -> None:
-    config = Config.load()
+def _main(argv: list[str] | None = None) -> None:
+    pre_parser = argparse.ArgumentParser(add_help=False)
+    pre_parser.add_argument(
+        "--config",
+        metavar="PATH",
+        type=Path,
+        default=CONFIG_PATH,
+        help="Path to config JSON file",
+    )
+    pre_args, _ = pre_parser.parse_known_args(argv)
+    config_path = pre_args.config.expanduser()
+    config = Config.load(config_path)
 
     parser = argparse.ArgumentParser(
         prog="time-tracker",
-        description="Terminal time tracker",
+        description="Track time in the terminal or a local browser",
+    )
+    parser.add_argument(
+        "--web",
+        action="store_true",
+        help="Serve the interface at http://127.0.0.1:8000 instead of in the terminal",
+    )
+    parser.add_argument(
+        "--config",
+        metavar="PATH",
+        type=Path,
+        default=config_path,
+        help=f"Path to config JSON file (default: {config_path})",
     )
     parser.add_argument(
         "--backend",
@@ -133,13 +155,31 @@ def _main() -> None:
         action="store_true",
         help="Interactively store the Postgres password in the system keyring",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    config_path = args.config.expanduser()
 
     if args.set_postgres_password:
         _set_postgres_password()
 
-    backend_name: str = args.backend or config.backend
-    config.backend = backend_name
+    if args.web:
+        from .web import serve
+
+        options = [f"--config={config_path}"]
+        if args.backend:
+            options.append(f"--backend={args.backend}")
+        if args.db:
+            options.append(f"--db={args.db}")
+        if args.postgres_url:
+            options.append(f"--postgres-url={args.postgres_url}")
+        try:
+            serve(options)
+        except OSError as exc:
+            parser.error(f"Could not serve Time Tracker: {exc}")
+        return
+
+    if args.backend:
+        config.backend = args.backend
+    backend_name = config.backend
 
     backend: StorageBackend
     if backend_name == "postgres":
@@ -210,5 +250,5 @@ def _main() -> None:
     except psycopg2.OperationalError as exc:
         if backend_name != "postgres":
             raise
-        _print_postgres_connection_error(url, exc)
+        _print_postgres_connection_error(url, exc, config_path)
         raise SystemExit(1) from exc

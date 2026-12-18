@@ -6,7 +6,7 @@ A terminal-based time tracking application built with [Textual](https://textual.
 
 - Full TUI interface with keyboard navigation
 - Start/stop live time tracking sessions
-- Create and edit entries with customer, project, description, and tags
+- Create and edit entries with customer, project, description, notes, and tags
 - Flexible grouping — choose which fields to group entries by (date, customer, project, description, ticket, tags)
 - Filter entries by date range and text fields, with recency-ranked suggestions
 - Pluggable storage backends: JSON, SQLite, PostgreSQL
@@ -15,31 +15,59 @@ A terminal-based time tracking application built with [Textual](https://textual.
 
 ## Installation
 
-Requires Python 3.12+. Uses [uv](https://docs.astral.sh/uv/) for dependency management.
+Requires Python 3.12+.
 
 ```bash
-# Install with uv
-uv sync
+# Install with pipx (standalone app install)
+pipx install listcrawler-time-tracker
+```
 
-# With PostgreSQL support
-uv sync --extra postgres
+## Quick start (pipx)
+
+```bash
+# Install
+pipx install listcrawler-time-tracker
 
 # Run
-uv run time-tracker
+time-tracker
 ```
+
+Quick workflow:
+
+1. Press `a` to add an entry and set **Ticket** to `owner/repo#123`.
+2. Press `/`, search, then press `c` to continue from a previous entry.
+3. Press `f` and set **Ticket** to filter by issue.
+4. Press `r`, confirm export path, then choose **Export Markdown (m)**.
 
 ## Usage
 
 ```
-time-tracker [--backend {json|sqlite|postgres}] [--db PATH] [--postgres-url URL]
+time-tracker [--web] [--config PATH] [--backend {json|sqlite|postgres}] [--db PATH] [--postgres-url URL]
 ```
 
 | Flag | Description | Default |
 |------|-------------|---------|
+| `--web` | Serve the same interface in a local browser | Terminal |
 | `--backend` | Storage backend (`json`, `sqlite`, `postgres`) | `json` |
 | `--db` | Path to JSON or SQLite database file | `~/.local/share/time-tracker/entries.json` |
 | `--postgres-url` | PostgreSQL connection URL (overrides config and keyring) | `postgresql://time-tracker@localhost:5432/time-tracker` |
+| `--config` | Path to config JSON file | `~/.config/time-tracker/config.json` |
 | `--set-postgres-password` | Store the Postgres password in the system keyring | — |
+
+### Browser mode
+
+Run `time-tracker --web` and open <http://127.0.0.1:8000>. The usual keyboard
+shortcuts, config, and storage options work in the browser. For example:
+
+```bash
+time-tracker --web --backend sqlite --db ./entries.db
+```
+
+The server listens only on the local machine and allows one active tab at a time.
+This only coordinates clients connected to the same web-server process; separate
+`time-tracker` processes can still race on the same backend file/database. Avoid
+opening the same data in a separate terminal session while editing. Press
+`q` in the browser to end the session, then `Ctrl+C` in the terminal to stop the server.
 
 ### Keyboard shortcuts
 
@@ -47,21 +75,51 @@ Press `?` in the app at any time to see the full keybinding reference. The most 
 
 | Key | Action |
 |-----|--------|
-| `n` | New entry |
+| `a` | Add entry |
 | `s` | Start tracking (opens entry form, begins live session) |
 | `p` | Stop tracking (ends current session, saves to history) |
 | `e` | Edit selected entry or group (group edit preserves individual times) |
+| `n` | Edit note (opens editor with Notes focused) |
+| `N` | Edit note in external editor (`$VISUAL` / `$EDITOR`) |
 | `c` | Continue — start a new session pre-filled from the selected entry or group |
 | `d` | Delete selected entry |
 | `o` | Open ticket URL in browser |
 | `t` | Toggle timeline mode (flat chronological view with gap/overlap markers) |
 | `f` | Filter entries (by date range, customer, project, description, tag, ticket) |
 | `g` | Open grouping dialog — choose which fields to group entries by |
+| `r` | Report (time summary + notes, markdown export) |
 | `w` / `W` | Write (commit) current entry / all pending changes |
 | `u` / `U` | Undo current / all pending changes |
 | `T` | Toggle dark/light theme |
 | `?` | Show full keybinding help |
 | `q` | Quit |
+
+In the entry editor, **Notes** is a multi-line text area. Use `Ctrl+Enter` to save, `Ctrl+E` (or `Alt+E`) to open notes in your external editor (`$VISUAL` / `$EDITOR`), and `Ctrl+V` (or `Alt+V`) to open notes directly in `nvim`/`vim`/`vi` when available. The modal shows an **Edit notes in …** button using the basename of your configured editor; if no editor is configured, it falls back to vim when available.
+
+If your editor opens in a separate window and returns immediately, the app may read the file before you finish editing. In that case, use a “wait” mode in your editor command if available.
+
+The report dialog honors active list filters (customer/project/description/tag/ticket). If the current filter has From/To dates, those are used as the report's default start/end. Otherwise, when text filters are active, report dates default to the matching entries' date span.
+Suggested markdown export filenames also include active filters (for example customer/project/tag) so saved reports are easier to distinguish.
+
+#### Workflow examples
+
+1. **Link an entry to a GitHub issue**
+   - Press `a` (add) or `e` (edit).
+   - Fill **Ticket** as `owner/repo#123` (or use **Browse…** when GitHub integration is enabled).
+   - Save with `Ctrl+Enter`.
+
+2. **Search and continue from a previous entry** (`/` → `c`)
+   - Press `/`, type terms (for example `&owner/repo#123` to search by ticket).
+   - Highlight the result and press `c` to continue from it.
+
+3. **Filter by ticket**
+   - Press `f`.
+   - Set **Ticket** (single value or comma-separated values for OR).
+   - Apply to narrow the list and the report scope.
+
+4. **Export a report**
+   - Press `r`.
+   - Adjust dates if needed, review the suggested export path, then choose **Export Markdown (m)**.
 
 #### Filtering (`f`)
 
@@ -84,6 +142,7 @@ class Entry(BaseModel):
     customer: str | None
     project: str | None
     description: str | None
+    notes: str | None
     tags: list[Tag] | None
 
 class Tag(BaseModel):
@@ -103,7 +162,7 @@ Single file at `~/.local/share/time-tracker/entries.json`. Stores a list of comp
 Local SQLite database. Two tables: `entries` and `current_entry`. Tags stored as a JSON string column. Supports automatic schema migration.
 
 ### PostgreSQL
-Remote PostgreSQL database. Same logical schema as SQLite but uses `TIMESTAMPTZ` columns and stores tags as `TEXT[]`. Requires `uv sync --extra postgres`.
+Remote PostgreSQL database. Same logical schema as SQLite but uses `TIMESTAMPTZ` columns and stores tags as `TEXT[]`. For dependency setup, see [Development](#development).
 
 **Authentication** — the connection URL is stored in config without a password. The password is kept separately in the system keyring (Gnome Keyring, KWallet, macOS Keychain, Windows Credential Locker) and injected at connect time:
 
@@ -130,7 +189,7 @@ If startup fails with `could not translate host name ... to address`, the Postgr
 
 ## Configuration
 
-Config is stored at `~/.config/time-tracker/config.json`. The backend, path/URL, and UI preferences are persisted there so you don't need to pass flags every run.
+Config is stored at `~/.config/time-tracker/config.json` by default. Use `--config PATH` to load and save settings at a custom location. The backend, path/URL, and UI preferences are persisted there so you don't need to pass flags every run.
 
 ### Theme
 
@@ -149,6 +208,7 @@ Built-in Textual theme names include: `textual-dark`, `textual-light`, `nord`, `
 ```
 src/time_tracker/
 ├── __init__.py          # CLI entry point (argument parsing, main())
+├── web.py               # Local browser server and Textual session launcher
 ├── app.py               # TimeTrackerApp: bindings, CRUD actions, init/compose
 ├── app_filter.py        # FilterMixin: _apply_filter, _hidden_cols, action_filter_entries
 ├── app_rows.py          # RowsMixin: _build_rows, _refresh_list, status/totals display
@@ -177,11 +237,7 @@ src/time_tracker/
 
 ## GitHub Issues integration
 
-Install the optional dependency:
-
-```bash
-uv sync --extra github
-```
+For dependency setup, see [Development](#development).
 
 **Authentication** — no manual token setup is needed if the [GitHub CLI](https://cli.github.com/) is installed and authenticated (`gh auth login`). The app reads the token automatically via `gh auth token`. Alternatively, set `github_token` in `~/.config/time-tracker/config.json`.
 
@@ -193,12 +249,28 @@ Once configured, a **Browse…** button appears next to the Ticket field in the 
 
 ## Development
 
+This repository uses [uv](https://docs.astral.sh/uv/) for development. Use `uv run ...` for project commands.
+
 ```bash
+# Initial setup
+uv sync
+
+# Optional extras
+uv sync --extra postgres
+uv sync --extra github
+
+# Run app from source
+uv run time-tracker
+
+# Test browser mode
+uv run python -m unittest discover -s tests
+
 # Format
 uv run black src/
 
 # Run with Textual dev console (live reload, inspector)
 uv run textual run --dev src/time_tracker/__init__.py
-```
 
-No automated tests currently exist. Textual's testing framework (`textual.testing`) is available via the `textual-dev` dependency group if tests are added.
+# Start local PostgreSQL for backend testing
+docker compose up -d
+```

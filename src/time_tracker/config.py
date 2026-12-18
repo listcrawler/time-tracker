@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr
 
 
 def detect_system_dark() -> bool | None:
@@ -77,13 +77,18 @@ class Config(BaseModel):
     color_scheme: Literal["dark", "light", "auto"] = "auto"
     dark_theme: str = "textual-dark"
     light_theme: str = "textual-light"
+    _path: Path = PrivateAttr(default=CONFIG_PATH)
 
     @classmethod
-    def load(cls) -> Config:
-        if CONFIG_PATH.exists():
-            return cls.model_validate_json(CONFIG_PATH.read_text())
-        return cls()
+    def load(cls, path: Path = CONFIG_PATH) -> Config:
+        cfg_path = path.expanduser()
+        if cfg_path.exists():
+            cfg = cls.model_validate_json(cfg_path.read_text())
+        else:
+            cfg = cls()
+        cfg._path = cfg_path
+        return cfg
 
     def save(self) -> None:
-        _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        CONFIG_PATH.write_text(self.model_dump_json(indent=2))
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.write_text(self.model_dump_json(indent=2))

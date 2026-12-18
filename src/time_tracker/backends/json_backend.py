@@ -24,6 +24,7 @@ def _entry_sort_key(e: Entry) -> tuple:
         _s(e.customer),
         _s(e.project),
         _s(e.description),
+        _s(e.notes),
         _s(e.ticket),
         _s(e.ticket_url),
         sorted(t.name for t in e.tags) if e.tags else [],

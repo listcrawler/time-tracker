@@ -23,6 +23,7 @@ class Entry(BaseModel):
     customer: str | None = None
     project: str | None = None
     description: str | None = None
+    notes: str | None = None
     ticket: str | None = None
     ticket_url: str | None = None
     tags: list[Tag] | None = None

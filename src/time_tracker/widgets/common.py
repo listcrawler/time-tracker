@@ -130,6 +130,8 @@ def entry_label(entry: Entry, *, is_pending: bool = False, is_deleted: bool = Fa
         parts.append(f"/{entry.project}")
     if entry.description:
         parts.append(entry.description)
+    if entry.notes:
+        parts.append(entry.notes)
     if entry.ticket:
         parts.append(entry.ticket)
     if entry.tags:

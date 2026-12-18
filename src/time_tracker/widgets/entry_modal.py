@@ -2,8 +2,13 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
+import shutil
+import subprocess
+import tempfile
 import time as _time
 from datetime import UTC, date, datetime, timedelta, timezone
+from pathlib import Path
 
 from textual import events, on
 from textual.app import ComposeResult
@@ -11,7 +16,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.suggester import Suggester, SuggestFromList
-from textual.widgets import Button, Input, Label, ListItem, ListView
+from textual.widgets import Button, Input, Label, ListItem, ListView, TextArea
 from rich.markup import escape
 
 from ..integrations.base import TicketProvider, TicketRef, ticket_url_from_ref
@@ -281,7 +286,7 @@ class EntryModal(ModalScreen[DBEntry | None]):
 
     BINDINGS = [
         Binding("escape", "dismiss_modal", "Cancel", show=False),
-        Binding("return", "save_entry", "Done", show=False),
+        Binding("ctrl+enter", "save_entry", "Done", show=False),
         Binding("up", "recent_up", "Prev recent", show=False),
         Binding("down", "recent_down", "Next recent", show=False),
         Binding("ctrl+left", "nav_left", "Prev column", show=False),
@@ -290,6 +295,10 @@ class EntryModal(ModalScreen[DBEntry | None]):
         Binding("ctrl+down", "nav_down", "Next row", show=False),
         Binding("ctrl+home", "nav_home", "Top of column", show=False),
         Binding("ctrl+end", "nav_end", "Bottom of column", show=False),
+        Binding("ctrl+e", "edit_notes_external", "Edit notes externally", show=False, priority=True),
+        Binding("alt+e", "edit_notes_external", "Edit notes externally", show=False, priority=True),
+        Binding("ctrl+v", "edit_notes_vim", "Edit notes with vim", show=False, priority=True),
+        Binding("alt+v", "edit_notes_vim", "Edit notes with vim", show=False, priority=True),
     ]
 
     def __init__(
@@ -300,6 +309,8 @@ class EntryModal(ModalScreen[DBEntry | None]):
         recent_values: dict[str, list[str]] | None = None,
         prefill: dict[str, str] | None = None,
         group_entries: list[DBEntry] | None = None,
+        focus_field: str | None = None,
+        open_notes_editor: str | None = None,
     ):
         super().__init__()
         self._entry = entry
@@ -307,6 +318,11 @@ class EntryModal(ModalScreen[DBEntry | None]):
         self._show_times = show_times
         self._recent: dict[str, list[str]] = recent_values or {}
         self._prefill: dict[str, str] = prefill or {}
+        self._focus_field = focus_field
+        self._open_notes_editor = open_notes_editor
+        self._configured_editor_cmd, self._configured_editor_name, self._configured_from_env = (
+            self._configured_notes_editor()
+        )
         self._focused_field: str | None = None
         self._recents_values: list[str] = []
         self._desc_from_ticket: str | None = None  # last title auto-filled into description
@@ -332,6 +348,7 @@ class EntryModal(ModalScreen[DBEntry | None]):
             "customer": "customer",
             "project": "project",
             "description": "description",
+            "notes": "notes",
             "ticket": "ticket",
             "ticket-url": "ticket_url",
         }
@@ -369,6 +386,20 @@ class EntryModal(ModalScreen[DBEntry | None]):
             suggester=suggester,
             classes="mixed-field" if mixed else "",
         )
+
+    @staticmethod
+    def _configured_notes_editor() -> tuple[list[str] | None, str | None, bool]:
+        for env_var in ("VISUAL", "EDITOR"):
+            raw = os.environ.get(env_var, "").strip()
+            if not raw:
+                continue
+            cmd = shlex.split(raw)
+            if cmd:
+                return cmd, Path(cmd[0]).name, True
+        for name in ("nvim", "vim", "vi"):
+            if shutil.which(name):
+                return [name], name, False
+        return None, None, False
 
     def compose(self) -> ComposeResult:
         if not self._show_times:
@@ -441,6 +472,29 @@ class EntryModal(ModalScreen[DBEntry | None]):
                             mixed="description" in self._mixed_fields,
                         )
                         self._col_fields["primary"].append("description")
+                        yield Label("Notes")
+                        notes_mixed = "notes" in self._mixed_fields
+                        yield TextArea(
+                            text="" if notes_mixed else self._val("notes"),
+                            soft_wrap=True,
+                            show_line_numbers=False,
+                            id="notes",
+                            classes="mixed-field" if notes_mixed else "",
+                        )
+                        yield Label(
+                            "Ctrl+Enter: save  •  Ctrl/Alt+E: external editor  •  Ctrl/Alt+V: vim",
+                            classes="notes-hint",
+                        )
+                        if self._configured_editor_cmd is not None and self._configured_editor_name is not None:
+                            editor_label = self._configured_editor_name
+                            yield Button(f"Edit notes in {editor_label}", id="notes-edit-external")
+                            if self._configured_from_env:
+                                yield Label(
+                                    "Note: if this opens a new window and returns right away, "
+                                    "we may not get your edits. Use a wait mode if available.",
+                                    classes="notes-warning",
+                                )
+                        self._col_fields["primary"].append("notes")
                     # ── Right column: Details fields ──
                     with Vertical(id="details-col"):
                         yield Label("Customer")
@@ -501,6 +555,13 @@ class EntryModal(ModalScreen[DBEntry | None]):
         self._original_values: dict[str, str] = {
             inp.id: inp.value for inp in self.query(Input) if inp.id
         }
+        self._original_values["notes"] = self.query_one("#notes", TextArea).text
+        if self._focus_field == "notes":
+            self.call_after_refresh(self.query_one("#notes", TextArea).focus)
+            if self._open_notes_editor == "external":
+                self.call_after_refresh(self.action_edit_notes_external)
+            elif self._open_notes_editor == "vim":
+                self.call_after_refresh(self.action_edit_notes_vim)
 
     def _handle_key(self, key: str) -> bool:
         """Handle column navigation keys. Returns True if key was handled."""
@@ -520,8 +581,26 @@ class EntryModal(ModalScreen[DBEntry | None]):
 
     def on_key(self, event: events.Key) -> None:
         """Handle key press events."""
+        if isinstance(self.focused, TextArea):
+            return
         if self._handle_key(event.key):
             event.prevent_default()
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        _ = parameters
+        if isinstance(self.focused, TextArea):
+            if action in {
+                "recent_up",
+                "recent_down",
+                "nav_left",
+                "nav_right",
+                "nav_up",
+                "nav_down",
+                "nav_home",
+                "nav_end",
+            }:
+                return False
+        return True
 
     # ── Recents panel ─────────────────────────────────────────────────────────
 
@@ -534,6 +613,10 @@ class EntryModal(ModalScreen[DBEntry | None]):
             elif event.widget.id in self._col_fields["details"]:
                 self._current_col = "details"
             self._update_recents(event.widget.id)
+        elif isinstance(event.widget, TextArea) and event.widget.id == "notes":
+            self._focused_field = "notes"
+            self._current_col = "primary"
+            self._update_recents(None)
 
     def _update_recents(self, field_id: str | None) -> None:
         lv = self.query_one("#recents-list", ListView)
@@ -602,10 +685,10 @@ class EntryModal(ModalScreen[DBEntry | None]):
         try:
             idx = fields.index(self._focused_field)
             if idx > 0:
-                self.query_one(f"#{fields[idx - 1]}", Input).focus()
+                self._focus_field_by_id(fields[idx - 1])
         except (ValueError, IndexError):
             if fields:
-                self.query_one(f"#{fields[0]}", Input).focus()
+                self._focus_field_by_id(fields[0])
 
     def action_nav_down(self) -> None:
         """Move to next field in column."""
@@ -615,37 +698,96 @@ class EntryModal(ModalScreen[DBEntry | None]):
         try:
             idx = fields.index(self._focused_field)
             if idx < len(fields) - 1:
-                self.query_one(f"#{fields[idx + 1]}", Input).focus()
+                self._focus_field_by_id(fields[idx + 1])
         except (ValueError, IndexError):
             if fields:
-                self.query_one(f"#{fields[-1]}", Input).focus()
+                self._focus_field_by_id(fields[-1])
 
     def action_nav_home(self) -> None:
         """Jump to first field in column."""
         fields = self._col_fields[self._current_col]
         if fields:
-            try:
-                self.query_one(f"#{fields[0]}", Input).focus()
-            except Exception:
-                pass
+            self._focus_field_by_id(fields[0])
 
     def action_nav_end(self) -> None:
         """Jump to last field in column."""
         fields = self._col_fields[self._current_col]
         if fields:
-            try:
-                self.query_one(f"#{fields[-1]}", Input).focus()
-            except Exception:
-                pass
+            self._focus_field_by_id(fields[-1])
 
     def _focus_current_col(self) -> None:
         """Focus the first field in the current column."""
         fields = self._col_fields[self._current_col]
         if fields:
-            try:
-                self.query_one(f"#{fields[0]}", Input).focus()
-            except Exception:
-                pass
+            self._focus_field_by_id(fields[0])
+
+    def _focus_field_by_id(self, field_id: str) -> None:
+        if field_id == "notes":
+            self.query_one("#notes", TextArea).focus()
+            return
+        self.query_one(f"#{field_id}", Input).focus()
+
+    def _vim_editor_path(self) -> list[str] | None:
+        for name in ("nvim", "vim", "vi"):
+            if shutil.which(name):
+                return [name]
+        return None
+
+    def _open_notes_in_editor(self, editor_cmd: list[str], editor_name: str) -> None:
+        notes_widget = self.query_one("#notes", TextArea)
+        error = self.query_one("#error-msg", Label)
+        with tempfile.NamedTemporaryFile(
+            mode="w+",
+            suffix=".md",
+            prefix="time-tracker-notes-",
+            delete=False,
+        ) as handle:
+            path = Path(handle.name)
+            handle.write(notes_widget.text)
+        try:
+            result: subprocess.CompletedProcess[str] | None = None
+            with self.app.suspend():
+                result = subprocess.run([*editor_cmd, str(path)], check=False)
+            if result is not None and result.returncode == 0:
+                notes_widget.load_text(path.read_text())
+                error.update("")
+                self.notify(f"Updated notes from {editor_name}.")
+            else:
+                code = result.returncode if result is not None else "unknown"
+                error.update(f"[red]{escape(editor_name)} exited with code {code}[/red]")
+                self.notify(f"{editor_name} exited with code {code}.", severity="error")
+        except OSError as exc:
+            error.update(f"[red]Failed to launch {escape(editor_name)}: {escape(str(exc))}[/red]")
+            self.notify(f"Failed to launch {editor_name}.", severity="error")
+        finally:
+            self.app.refresh(repaint=True, layout=True)
+            self.app.call_after_refresh(notes_widget.focus)
+            path.unlink(missing_ok=True)
+
+    def action_edit_notes_external(self) -> None:
+        editor_cmd = self._configured_editor_cmd
+        editor_name = self._configured_editor_name
+        if editor_cmd is None:
+            self.query_one("#error-msg", Label).update(
+                "[red]No editor found. Set $EDITOR or install vim/nvim/vi.[/red]"
+            )
+            self.notify("No editor found.", severity="error")
+            return
+        self._open_notes_in_editor(editor_cmd, editor_name or editor_cmd[0])
+
+    def action_edit_notes_vim(self) -> None:
+        editor_cmd = self._vim_editor_path()
+        if editor_cmd is None:
+            self.query_one("#error-msg", Label).update(
+                "[red]Vim mode unavailable: install nvim/vim/vi.[/red]"
+            )
+            self.notify("Vim is not installed.", severity="error")
+            return
+        self._open_notes_in_editor(editor_cmd, editor_cmd[0])
+
+    @on(Button.Pressed, "#notes-edit-external")
+    def _on_notes_edit_external(self) -> None:
+        self.action_edit_notes_external()
 
     # ── Save / Cancel ─────────────────────────────────────────────────────────
 
@@ -658,6 +800,8 @@ class EntryModal(ModalScreen[DBEntry | None]):
         customer = self.query_one("#customer", Input).value.strip() or None
         project = self.query_one("#project", Input).value.strip() or None
         description = self.query_one("#description", Input).value.strip() or None
+        notes_raw = self.query_one("#notes", TextArea).text
+        notes = notes_raw if notes_raw.strip() else None
         ticket = self.query_one("#ticket", Input).value.strip() or None
         ticket_url = self.query_one("#ticket-url", Input).value.strip() or None
         tags_str = self.query_one("#tags", Input).value.strip()
@@ -706,6 +850,7 @@ class EntryModal(ModalScreen[DBEntry | None]):
                     customer=customer,
                     project=project,
                     description=description,
+                    notes=notes,
                     ticket=ticket,
                     ticket_url=ticket_url,
                     tags=tags,
@@ -717,6 +862,7 @@ class EntryModal(ModalScreen[DBEntry | None]):
                     customer=customer,
                     project=project,
                     description=description,
+                    notes=notes,
                     ticket=ticket,
                     ticket_url=ticket_url,
                     tags=tags,
@@ -764,5 +910,10 @@ class EntryModal(ModalScreen[DBEntry | None]):
             if focused.value != original:
                 focused.value = original
                 focused.cursor_position = len(focused.value)
+                return
+        if isinstance(focused, TextArea) and focused.id == "notes":
+            original = self._original_values.get("notes", "")
+            if focused.text != original:
+                focused.load_text(original)
                 return
         self.dismiss(None)
