@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS entries (
     customer    TEXT,
     project     TEXT,
     description TEXT,
+    notes       TEXT,
     ticket      TEXT,
     ticket_url  TEXT,
     tags        TEXT[] NOT NULL DEFAULT '{}'
@@ -36,6 +37,7 @@ CREATE TABLE IF NOT EXISTS current_entry (
     customer    TEXT,
     project     TEXT,
     description TEXT,
+    notes       TEXT,
     ticket      TEXT,
     ticket_url  TEXT,
     tags        TEXT[] NOT NULL DEFAULT '{}'
@@ -49,19 +51,22 @@ ALTER TABLE entries       ADD COLUMN IF NOT EXISTS ticket TEXT;
 ALTER TABLE current_entry ADD COLUMN IF NOT EXISTS ticket TEXT;
 ALTER TABLE entries       ADD COLUMN IF NOT EXISTS ticket_url TEXT;
 ALTER TABLE current_entry ADD COLUMN IF NOT EXISTS ticket_url TEXT;
+ALTER TABLE entries       ADD COLUMN IF NOT EXISTS notes TEXT;
+ALTER TABLE current_entry ADD COLUMN IF NOT EXISTS notes TEXT;
 CREATE INDEX IF NOT EXISTS idx_entries_start_desc ON entries(start DESC);
 """
 
 _UPSERT_CURRENT = """
 INSERT INTO current_entry
-    (id, start, end_time, customer, project, description, ticket, ticket_url, tags)
-VALUES (1, %s, %s, %s, %s, %s, %s, %s, %s)
+    (id, start, end_time, customer, project, description, notes, ticket, ticket_url, tags)
+VALUES (1, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (id) DO UPDATE
     SET start       = EXCLUDED.start,
         end_time    = EXCLUDED.end_time,
         customer    = EXCLUDED.customer,
         project     = EXCLUDED.project,
         description = EXCLUDED.description,
+        notes       = EXCLUDED.notes,
         ticket      = EXCLUDED.ticket,
         ticket_url  = EXCLUDED.ticket_url,
         tags        = EXCLUDED.tags
@@ -134,6 +139,7 @@ class PostgresBackend(StorageBackend):
             customer=row["customer"],
             project=row["project"],
             description=row["description"],
+            notes=row["notes"],
             ticket=row["ticket"],
             ticket_url=row["ticket_url"],
             tags=tags,
@@ -162,6 +168,7 @@ class PostgresBackend(StorageBackend):
                         self._current.customer,
                         self._current.project,
                         self._current.description,
+                        self._current.notes,
                         self._current.ticket,
                         self._current.ticket_url,
                         self._tag_list(self._current),
@@ -193,14 +200,15 @@ class PostgresBackend(StorageBackend):
         with self._cursor() as cur:
             cur.execute(
                 "INSERT INTO entries"
-                " (start, end_time, customer, project, description, ticket, ticket_url, tags)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                " (start, end_time, customer, project, description, notes, ticket, ticket_url, tags)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
                 (
                     self._current.start,
                     self._current.end,
                     self._current.customer,
                     self._current.project,
                     self._current.description,
+                    self._current.notes,
                     self._current.ticket,
                     self._current.ticket_url,
                     self._tag_list(self._current),
@@ -215,14 +223,15 @@ class PostgresBackend(StorageBackend):
         with self._cursor() as cur:
             cur.execute(
                 "INSERT INTO entries"
-                " (start, end_time, customer, project, description, ticket, ticket_url, tags)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                " (start, end_time, customer, project, description, notes, ticket, ticket_url, tags)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
                 (
                     entry.start,
                     entry.end,
                     entry.customer,
                     entry.project,
                     entry.description,
+                    entry.notes,
                     entry.ticket,
                     entry.ticket_url,
                     self._tag_list(entry),

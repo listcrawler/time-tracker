@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [manifest]
@@ -605,9 +605,11 @@ wheels = [
 name = "listcrawler-time-tracker"
 source = { editable = "." }
 dependencies = [
+    { name = "aiohttp" },
     { name = "holidays" },
     { name = "pydantic" },
     { name = "textual" },
+    { name = "textual-serve" },
 ]
 
 [package.optional-dependencies]
@@ -630,12 +632,14 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiohttp", specifier = ">=3.13.4" },
     { name = "holidays", specifier = ">=0.46" },
     { name = "keyring", marker = "extra == 'postgres'", specifier = ">=25.0" },
     { name = "psycopg2-binary", marker = "extra == 'postgres'", specifier = ">=2.9" },
     { name = "pydantic", specifier = ">=2.11.5" },
     { name = "pygithub", marker = "extra == 'github'", specifier = ">=2.0" },
     { name = "textual", specifier = ">=3.2.0" },
+    { name = "textual-serve", specifier = ">=1.1.2" },
 ]
 provides-extras = ["github", "postgres"]
 

@@ -495,6 +495,7 @@ class CopyToBackendModal(ModalScreen[int | None]):
                         e.customer,
                         e.project,
                         e.description,
+                        e.notes,
                         e.ticket,
                         e.ticket_url,
                         frozenset(t.name for t in e.tags) if e.tags else frozenset(),
@@ -508,6 +509,7 @@ class CopyToBackendModal(ModalScreen[int | None]):
                         entry.customer,
                         entry.project,
                         entry.description,
+                        entry.notes,
                         entry.ticket,
                         entry.ticket_url,
                         frozenset(t.name for t in entry.tags) if entry.tags else frozenset(),
@@ -581,6 +583,7 @@ class BulkEditModal(ModalScreen[dict[str, str | None] | None]):
         ("customer", "Customer"),
         ("project", "Project"),
         ("description", "Description"),
+        ("notes", "Notes"),
         ("ticket", "Ticket"),
         ("ticket-url", "Ticket URL"),
         ("tags", "Tags  (comma-separated)"),
@@ -816,7 +819,7 @@ class SearchModal(ModalScreen[tuple[str, DBEntry | list[DBEntry]] | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="search-dialog"):
-            yield Input(placeholder='Search descriptions  $ customer  @ project  # tag  & ticket  "exact phrase"', id="search-input")
+            yield Input(placeholder='Search descriptions/notes  $ customer  @ project  # tag  & ticket  "exact phrase"', id="search-input")
             yield ListView(id="search-list")
             yield Static("", id="search-status")
 
@@ -836,7 +839,10 @@ class SearchModal(ModalScreen[tuple[str, DBEntry | list[DBEntry]] | None]):
         total = 0
         for prefix, terms in _parse_search_query(query).items():
             if prefix == "":
-                s = _score_field_or(terms, entry.description or "")
+                s = max(
+                    _score_field_or(terms, entry.description or ""),
+                    _score_field_or(terms, entry.notes or ""),
+                )
             elif prefix == "$":
                 s = _score_field_or(terms, entry.customer or "")
             elif prefix == "@":
@@ -860,6 +866,7 @@ class SearchModal(ModalScreen[tuple[str, DBEntry | list[DBEntry]] | None]):
             entry.customer or "",
             entry.project or "",
             entry.description or "",
+            entry.notes or "",
             entry.ticket or "",
             frozenset(t.name for t in (entry.tags or [])),
         )
@@ -919,6 +926,8 @@ class SearchModal(ModalScreen[tuple[str, DBEntry | list[DBEntry]] | None]):
             parts.append(f"\\[{escape(ctx)}]")
         if entry.description:
             parts.append(escape(entry.description))
+        if entry.notes:
+            parts.append(f"[dim]{escape(entry.notes)}[/dim]")
         if entry.tags:
             parts.append("  ".join(f"#{escape(t.name)}" for t in entry.tags))
         label = "  ".join(parts) if parts else "(no description)"
@@ -998,12 +1007,13 @@ class SearchModal(ModalScreen[tuple[str, DBEntry | list[DBEntry]] | None]):
             ctx_parts.append(f"/{escape(entry.project)}")
         line2 = "  ".join(ctx_parts)
         line3 = f"Description: {escape(entry.description or '')}"
-        line4 = f"Ticket: {escape(entry.ticket or '')}"
-        line5 = f"URL: {escape(entry.ticket_url or '')}"
+        line4 = f"Notes: {escape(entry.notes or '')}"
+        line5 = f"Ticket: {escape(entry.ticket or '')}"
+        line6 = f"URL: {escape(entry.ticket_url or '')}"
         tags_part = "  ".join(f"#{escape(t.name)}" for t in entry.tags) if entry.tags else ""
         sel_part = f"[cyan]◉ {len(self._selected)} selected[/cyan]" if self._selected else ""
-        line6 = "  ".join(p for p in [tags_part, sel_part] if p)
-        panel.update("\n".join([line1, line2, line3, line4, line5, line6]))
+        line7 = "  ".join(p for p in [tags_part, sel_part] if p)
+        panel.update("\n".join([line1, line2, line3, line4, line5, line6, line7]))
 
     # ── Expand / collapse ─────────────────────────────────────────────────
 

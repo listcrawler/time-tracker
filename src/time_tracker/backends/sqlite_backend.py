@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS entries (
     customer    TEXT,
     project     TEXT,
     description TEXT,
+    notes       TEXT,
     ticket      TEXT,
     ticket_url  TEXT,
     tags        TEXT NOT NULL DEFAULT '[]'
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS current_entry (
     customer    TEXT,
     project     TEXT,
     description TEXT,
+    notes       TEXT,
     ticket      TEXT,
     ticket_url  TEXT,
     tags        TEXT NOT NULL DEFAULT '[]'
@@ -48,6 +50,8 @@ _MIGRATIONS = [
     "ALTER TABLE current_entry ADD COLUMN ticket TEXT",
     "ALTER TABLE entries      ADD COLUMN ticket_url TEXT",
     "ALTER TABLE current_entry ADD COLUMN ticket_url TEXT",
+    "ALTER TABLE entries      ADD COLUMN notes TEXT",
+    "ALTER TABLE current_entry ADD COLUMN notes TEXT",
     "CREATE INDEX IF NOT EXISTS idx_entries_start_desc ON entries(start DESC)",
 ]
 
@@ -93,6 +97,7 @@ class SqliteBackend(StorageBackend):
             customer=row["customer"],
             project=row["project"],
             description=row["description"],
+            notes=row["notes"],
             ticket=row["ticket"],
             ticket_url=row["ticket_url"],
             tags=[Tag(name=n) for n in tag_names] or None,
@@ -106,6 +111,7 @@ class SqliteBackend(StorageBackend):
             "customer": entry.customer,
             "project": entry.project,
             "description": entry.description,
+            "notes": entry.notes,
             "ticket": entry.ticket,
             "ticket_url": entry.ticket_url,
             "tags": json.dumps([t.name for t in entry.tags] if entry.tags else []),
@@ -122,9 +128,9 @@ class SqliteBackend(StorageBackend):
             p = self._entry_params(self._current)
             self._conn.execute(
                 "INSERT OR REPLACE INTO current_entry "
-                "(id, start, end, customer, project, description, ticket, ticket_url, tags) "
+                "(id, start, end, customer, project, description, notes, ticket, ticket_url, tags) "
                 "VALUES "
-                "(1, :start, :end, :customer, :project, :description, :ticket, :ticket_url, :tags)",
+                "(1, :start, :end, :customer, :project, :description, :notes, :ticket, :ticket_url, :tags)",
                 p,
             )
 
@@ -154,8 +160,8 @@ class SqliteBackend(StorageBackend):
         p = self._entry_params(self._current)
         cursor = self._conn.execute(
             "INSERT INTO entries "
-            "(start, end, customer, project, description, ticket, ticket_url, tags) "
-            "VALUES (:start, :end, :customer, :project, :description, :ticket, :ticket_url, :tags)",
+            "(start, end, customer, project, description, notes, ticket, ticket_url, tags) "
+            "VALUES (:start, :end, :customer, :project, :description, :notes, :ticket, :ticket_url, :tags)",
             p,
         )
         self._rowids[id(self._current)] = cursor.lastrowid
@@ -168,8 +174,8 @@ class SqliteBackend(StorageBackend):
         p = self._entry_params(entry)
         cursor = self._conn.execute(
             "INSERT INTO entries "
-            "(start, end, customer, project, description, ticket, ticket_url, tags) "
-            "VALUES (:start, :end, :customer, :project, :description, :ticket, :ticket_url, :tags)",
+            "(start, end, customer, project, description, notes, ticket, ticket_url, tags) "
+            "VALUES (:start, :end, :customer, :project, :description, :notes, :ticket, :ticket_url, :tags)",
             p,
         )
         self._conn.commit()

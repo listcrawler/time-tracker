@@ -57,10 +57,12 @@ def _render_help(entries: list[HelpEntry]) -> RichGroup:
 
 MAIN_HELP_LEFT: list[HelpEntry] = [
     (None, "Entry management"),
-    ("n", "New entry"),
+    ("a", "Add entry"),
     ("s", "Start tracking (opens new entry modal)"),
     ("p", "Stop tracking"),
     ("e", "Edit entry or group"),
+    ("n", "Edit note (focus notes editor)"),
+    ("N", "Edit note in external editor"),
     ("E", "Bulk edit (selection or all visible)"),
     ("c", "Continue entry or group"),
     ("C", "Continue entry + open edit modal"),
@@ -110,7 +112,7 @@ MAIN_HELP_RIGHT: list[HelpEntry] = [
     ("", "[dim]Set dark_theme / light_theme in config[/dim]"),
     ("", ""),
     (None, "Miscellaneous"),
-    ("r", "Report (time summary)"),
+    ("r", "Report (time summary + notes, markdown export)"),
     ("X", "Copy entries to another backend"),
     ("?", "This help"),
     ("A", "About (backend / accounts)"),

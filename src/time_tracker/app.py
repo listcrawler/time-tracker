@@ -39,10 +39,12 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
     CSS_PATH = "time_tracker.tcss"
 
     BINDINGS = [
-        Binding("n", "new_entry", "New entry"),
+        Binding("a", "new_entry", "New entry"),
         Binding("s", "start_tracking", "Start tracking"),
         Binding("p", "stop_tracking", "Stop tracking"),
         Binding("e", "edit_entry", "Edit"),
+        Binding("n", "edit_note", "Edit note", show=False),
+        Binding("N", "edit_note_external", "Edit note external", show=False),
         Binding("c", "continue_entry", "Continue", show=False),
         Binding("C", "continue_entry_with_edit", "Continue+Edit", show=False),
         Binding("d", "delete_entry", "Delete"),
@@ -159,6 +161,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
             "customer": rank_options(entries, lambda e: e.customer)[:8],
             "project": rank_options(entries, lambda e: e.project)[:8],
             "description": rank_options(entries, lambda e: e.description)[:8],
+            "notes": rank_options(entries, lambda e: e.notes)[:8],
             "ticket": rank_options(entries, lambda e: e.ticket)[:8],
             "ticket-url": rank_options(entries, lambda e: e.ticket_url)[:8],
             "tags": rank_options(entries, lambda e: [t.name for t in e.tags] if e.tags else None)[:8],
@@ -183,6 +186,8 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
         show_times: bool = True,
         prefill: dict[str, str] | None = None,
         group_entries: list[DBEntry] | None = None,
+        focus_field: str | None = None,
+        open_notes_editor: str | None = None,
     ) -> EntryModal:
         return EntryModal(
             entry,
@@ -191,6 +196,8 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
             recent_values=self._recent_values(),
             prefill=prefill,
             group_entries=group_entries,
+            focus_field=focus_field,
+            open_notes_editor=open_notes_editor,
         )
 
     def _entries_at_cursor(self) -> list[DBEntry]:
@@ -368,6 +375,10 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
     # ── Entry CRUD actions ────────────────────────────────────────────────────
 
     def action_new_entry(self) -> None:
+        if self._timeline_mode:
+            self.action_align_entry()
+            return
+
         def handle(entry: DBEntry | None) -> None:
             if entry is not None:
                 self._changes.add_new(entry)
@@ -438,10 +449,13 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
             customer, project, description, ticket, tag_names = (
                 row.key[0], row.key[1], row.key[2], row.key[3], row.key[4],
             )
+            note_values = {e.notes or "" for e in row.entries}
+            notes = note_values.pop() if len(note_values) == 1 else None
             template = DBEntry(
                 customer=customer,
                 project=project,
                 description=description,
+                notes=notes,
                 ticket=ticket,
                 tags=[DBTag(name=n) for n in sorted(tag_names)] or None,
             )
@@ -456,6 +470,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
                             "customer": new_entry.customer,
                             "project": new_entry.project,
                             "description": new_entry.description,
+                            "notes": new_entry.notes,
                             "ticket": new_entry.ticket,
                             "tags": new_entry.tags,
                         }
@@ -473,6 +488,91 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
         if entry is not None:
             self._do_edit_entry(entry)
 
+    def _open_note_editor(self, *, external: bool = False) -> None:
+        row = self._highlighted_row()
+        open_notes_editor = "external" if external else None
+        if isinstance(row, GroupHeader):
+            customer, project, description, ticket, tag_names = (
+                row.key[0], row.key[1], row.key[2], row.key[3], row.key[4],
+            )
+            note_values = {e.notes or "" for e in row.entries}
+            notes = note_values.pop() if len(note_values) == 1 else None
+            template = DBEntry(
+                customer=customer,
+                project=project,
+                description=description,
+                notes=notes,
+                ticket=ticket,
+                tags=[DBTag(name=n) for n in sorted(tag_names)] or None,
+            )
+            entries = row.entries
+
+            def handle_group(new_entry: DBEntry | None) -> None:
+                if new_entry is None:
+                    return
+                for old in entries:
+                    updated = old.model_copy(
+                        update={
+                            "customer": new_entry.customer,
+                            "project": new_entry.project,
+                            "description": new_entry.description,
+                            "notes": new_entry.notes,
+                            "ticket": new_entry.ticket,
+                            "tags": new_entry.tags,
+                        }
+                    )
+                    self._changes.update(old, updated)
+                self._refresh_list()
+
+            self.push_screen(
+                self._open_entry_modal(
+                    template,
+                    show_times=False,
+                    group_entries=row.entries,
+                    focus_field="notes",
+                    open_notes_editor=open_notes_editor,
+                ),
+                handle_group,
+            )
+            return
+
+        entry = self._selected_entry()
+        if entry is None:
+            return
+
+        is_current = entry is self.db.current
+
+        def handle(new_entry: DBEntry | None) -> None:
+            if new_entry is None:
+                return
+            if is_current:
+                if new_entry.end is None:
+                    if self._saved_current_for_join is None and self._saved_current is None:
+                        self._saved_current = entry
+                    self.db.current = new_entry
+                else:
+                    self._saved_current = None
+                    self.db.current = None
+                    self.db.add_entry(new_entry)
+            else:
+                self._changes.update(entry, new_entry)
+            self._refresh_list()
+
+        self.push_screen(
+            self._open_entry_modal(
+                entry,
+                focus_field="notes",
+                open_notes_editor=open_notes_editor,
+            ),
+            handle,
+        )
+
+    def action_edit_note(self) -> None:
+        self._open_note_editor(external=False)
+
+    def action_edit_note_external(self) -> None:
+        self._open_note_editor(external=True)
+
     def _do_continue_entry(self, entry: DBEntry) -> None:
         if entry is self.db.current:
             return
@@ -483,6 +583,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
             customer=entry.customer,
             project=entry.project,
             description=entry.description,
+            notes=entry.notes,
             ticket=entry.ticket,
             ticket_url=entry.ticket_url,
             tags=entry.tags,
@@ -503,6 +604,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
             customer = _common([e.customer for e in entries])
             project = _common([e.project for e in entries])
             description = _common([e.description for e in entries])
+            notes = _common([e.notes for e in entries])
             ticket = _common([e.ticket for e in entries])
             # Tags: common only if every entry has exactly the same tag set
             tag_sets = [frozenset(t.name for t in (e.tags or [])) for e in entries]
@@ -517,6 +619,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
                 customer=customer,
                 project=project,
                 description=description,
+                notes=notes,
                 ticket=ticket,
                 tags=common_tags,
             )
@@ -545,6 +648,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
             customer=source.customer,
             project=source.project,
             description=source.description,
+            notes=source.notes,
             ticket=source.ticket,
             ticket_url=source.ticket_url,
             tags=source.tags,
@@ -591,6 +695,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
             customer=source.customer,
             project=source.project,
             description=source.description,
+            notes=source.notes,
             ticket=source.ticket,
             ticket_url=source.ticket_url,
             tags=source.tags,
@@ -704,6 +809,8 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
                     update["project"] = val
                 elif key == "description":
                     update["description"] = val
+                elif key == "notes":
+                    update["notes"] = val
                 elif key == "ticket":
                     update["ticket"] = val
                     if "ticket-url" not in changes:
@@ -781,7 +888,7 @@ class TimeTrackerApp(FilterMixin, TimelineMixin, RowsMixin, App[None]):
             self.push_screen(AboutModal(self._config))
 
     def action_report(self) -> None:
-        self.push_screen(ReportModal(self.db))
+        self.push_screen(ReportModal(self.db, active_filter=self._filter.copy()))
 
     async def action_quit(self) -> None:
         if self._changes or self._saved_current_for_join is not None or self._saved_current is not None:
