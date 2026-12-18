@@ -241,6 +241,8 @@ For dependency setup, see [Development](#development).
 
 **Authentication** — no manual token setup is needed if the [GitHub CLI](https://cli.github.com/) is installed and authenticated (`gh auth login`). The app reads the token automatically via `gh auth token`. Alternatively, set `github_token` in `~/.config/time-tracker/config.json`.
 
+If `github_host` includes `https://`/`http://` or a trailing slash, it is normalized automatically before calling `gh auth token --hostname`.
+
 **Default repository** — set `github_repo` (e.g. `"owner/repo"`) in config to scope searches to one repo. Without it, searches are global across GitHub.
 
 Once configured, a **Browse…** button appears next to the Ticket field in the entry form. It opens an issue picker with a live search (open issues by default; toggle **[ ] closed** to include closed ones). Selecting an issue fills the ticket field with `owner/repo#number`.
