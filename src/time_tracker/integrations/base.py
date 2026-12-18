@@ -32,6 +32,11 @@ def resolve_token(configured: str | None, host: str = "github.com") -> str | Non
     """
     if configured:
         return configured
+    for scheme in ("https://", "http://"):
+        if host.startswith(scheme):
+            host = host[len(scheme):]
+            break
+    host = host.rstrip("/")
     try:
         cmd = ["gh", "auth", "token"]
         if host and host != "github.com":
